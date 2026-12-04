@@ -55,33 +55,33 @@
         font-size="60" font-weight="800" letter-spacing="-1.2" fill="url(#titleGrad)">AegisRAG</text>
   <rect x="572" y="92" width="128" height="28" rx="14" fill="#10B981" fill-opacity="0.16" stroke="#10B981" stroke-opacity="0.55" />
   <text x="636" y="110" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', sans-serif"
-        font-size="12" font-weight="700" letter-spacing="1" fill="#34D399">APACHE 2.0 · v1.0</text>
+        font-size="12" font-weight="700" letter-spacing="1" fill="#34D399">APACHE 2.0 · v1.2</text>
 
   <text x="268" y="176" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif"
-        font-size="23" font-weight="500" fill="#CBD5E1">
-    Privacy-First Enterprise Agentic RAG Engine for Regulated Industries
+        font-size="22.5" font-weight="500" fill="#CBD5E1">
+    Privacy-First Enterprise Agentic RAG &amp; Bounded ReAct Research Engine
   </text>
   <text x="268" y="208" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif"
         font-size="15.5" fill="#94A3B8">
-    3-Layer Zero-Leakage Guardrails · Hybrid FAISS + BM25 (RRF) + Rerank · Air-Gapped Local LLMs · Native MCP Server
+    Tri-Modal RRF + ACL-Pruned Graph · HMAC Pseudonym Vault · Injection Firewall · Hash-Chained Audit · MCP Native
   </text>
 
   <!-- Feature Pills -->
   <g transform="translate(268, 240)" font-family="-apple-system, BlinkMacSystemFont, 'Inter', sans-serif" font-size="13" font-weight="600">
-    <rect x="0" y="0" width="186" height="36" rx="18" fill="#1E293B" stroke="#10B981" stroke-opacity="0.65" />
+    <rect x="0" y="0" width="206" height="36" rx="18" fill="#1E293B" stroke="#10B981" stroke-opacity="0.65" />
     <circle cx="18" cy="18" r="4.5" fill="#34D399" />
-    <text x="32" y="22.5" fill="#E2E8F0">3-Layer Privacy Shield</text>
+    <text x="32" y="22.5" fill="#E2E8F0">Zero-Leak + Injection Shield</text>
 
-    <rect x="200" y="0" width="196" height="36" rx="18" fill="#1E293B" stroke="#06B6D4" stroke-opacity="0.65" />
-    <circle cx="218" cy="18" r="4.5" fill="#22D3EE" />
-    <text x="232" y="22.5" fill="#E2E8F0">Hybrid RRF + Rerank</text>
+    <rect x="220" y="0" width="194" height="36" rx="18" fill="#1E293B" stroke="#06B6D4" stroke-opacity="0.65" />
+    <circle cx="238" cy="18" r="4.5" fill="#22D3EE" />
+    <text x="252" y="22.5" fill="#E2E8F0">Tri-Modal RRF + Graph</text>
 
-    <rect x="410" y="0" width="190" height="36" rx="18" fill="#1E293B" stroke="#6366F1" stroke-opacity="0.65" />
-    <circle cx="428" cy="18" r="4.5" fill="#818CF8" />
-    <text x="442" y="22.5" fill="#E2E8F0">Air-Gapped Local LLM</text>
+    <rect x="428" y="0" width="198" height="36" rx="18" fill="#1E293B" stroke="#6366F1" stroke-opacity="0.65" />
+    <circle cx="446" cy="18" r="4.5" fill="#818CF8" />
+    <text x="460" y="22.5" fill="#E2E8F0">ReAct Agent + Span Trace</text>
 
-    <rect x="614" y="0" width="156" height="36" rx="18" fill="#1E293B" stroke="#A855F7" stroke-opacity="0.65" />
-    <circle cx="632" cy="18" r="4.5" fill="#C084FC" />
-    <text x="646" y="22.5" fill="#E2E8F0">MCP Stdio Server</text>
+    <rect x="640" y="0" width="150" height="36" rx="18" fill="#1E293B" stroke="#A855F7" stroke-opacity="0.65" />
+    <circle cx="658" cy="18" r="4.5" fill="#C084FC" />
+    <text x="672" y="22.5" fill="#E2E8F0">MCP · 0.0% ASR</text>
   </g>
 </svg>
