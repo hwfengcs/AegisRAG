@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AegisRAG — Privacy-First Enterprise Agentic RAG Workbench</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-badge">AE</div>
+        <div>
+          <div class="brand-title">AegisRAG</div>
+          <div class="brand-sub">Privacy-First RAG Engine</div>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <button class="nav-item active" data-view="chat">
+          <span class="dot dot-indigo"></span>Privacy RAG Chat
+        </button>
+        <button class="nav-item" data-view="inspector">
+          <span class="dot dot-cyan"></span>Hybrid Retrieval Inspector
+        </button>
+        <button class="nav-item" data-view="audit">
+          <span class="dot dot-emerald"></span>Compliance &amp; Audit
+        </button>
+      </nav>
+
+      <div class="panel-card">
+        <label class="field-label" for="privacy-mode">Privacy Enforcement Tier</label>
+        <select id="privacy-mode" class="select">
+          <option value="strict_zero_leak">Strict Zero-Leak (Recommended)</option>
+          <option value="citation_safe">Citation-Safe (Opaque IDs)</option>
+          <option value="audit_only">Audit-Only (Full Citations)</option>
+        </select>
+
+        <div class="stat-grid">
+          <div class="stat">
+            <span class="stat-label">Chunks</span>
+            <span class="stat-value" id="stat-chunks">—</span>
+          </div>
+          <div class="stat">
+            <span class="stat-label">Docs</span>
+            <span class="stat-value" id="stat-docs">—</span>
+          </div>
+        </div>
+        <button id="btn-rebuild" class="btn-secondary">Rebuild Hybrid Index</button>
+      </div>
+
+      <div class="sidebar-footer">
+        <span class="pulse"></span>
+        <span id="status-line">Connecting to Aegis Engine…</span>
+      </div>
+    </aside>
+
+    <main class="main">
+      <!-- VIEW 1: PRIVACY RAG CHAT -->
+      <section class="view active" id="view-chat">
+        <header class="topbar">
+          <div>
+            <h1>Privacy-Guarded Enterprise Knowledge Chat</h1>
+            <p>Hybrid Dense + Sparse BM25 (RRF) · Cross-Encoder Rerank · 3-Layer Zero-Leakage Guardrails</p>
+          </div>
+          <div class="topbar-actions">
+            <span class="pill pill-emerald" id="active-policy-pill">STRICT_ZERO_LEAK</span>
+            <button id="btn-clear-chat" class="btn-ghost">Clear Memory</button>
+          </div>
+        </header>
+
+        <div class="chat-feed" id="chat-feed">
+          <div class="welcome-card">
+            <h2>Zero-Leakage Enterprise Intelligence</h2>
+            <p>Ask questions across your internal corpus. AegisRAG redacts PII on ingress, isolates source metadata before prompt assembly, and scrubs provenance leaks on egress.</p>
+            <div class="chips">
+              <button class="chip" data-q="What are the three layers of enterprise AI data governance and PII redaction?">Enterprise AI Governance &amp; PII</button>
+              <button class="chip" data-q="How does risk suitability assessment classify institutional versus retail clients?">Client Risk Suitability Rules</button>
+              <button class="chip" data-q="Summarize Q3 cloud fintech revenue growth, margin efficiency, and key risk factors.">Q3 FinTech Research Summary</button>
+            </div>
+          </div>
+        </div>
+
+        <form class="composer" id="chat-form">
+          <textarea id="chat-input" rows="2" placeholder="Ask anything (try including an email or phone number to observe live PII redaction)…"></textarea>
+          <button type="submit" class="btn-primary" id="btn-send">Send</button>
+        </form>
+      </section>
+
+      <!-- VIEW 2: HYBRID RETRIEVAL INSPECTOR -->
+      <section class="view" id="view-inspector">
+        <header class="topbar">
+          <div>
+            <h1>Hybrid Retrieval &amp; Privacy Isolation Inspector</h1>
+            <p>Test Dense + BM25 RRF fusion, inspect reranked chunks, and verify metadata stripping under the active Privacy Policy</p>
+          </div>
+        </header>
+
+        <form class="search-bar" id="search-form">
+          <input id="search-input" class="input" placeholder="Enter a query to inspect raw privacy-isolated retrieval hits…" />
+          <button type="submit" class="btn-primary">Run Hybrid Search</button>
+        </form>
+
+        <pre class="output-box" id="search-output">Enter a query above to inspect sanitized query text, guardrail intervention counts, and retrieved context segments under your active Privacy Tier.</pre>
+      </section>
+
+      <!-- VIEW 3: COMPLIANCE & AUDIT -->
+      <section class="view" id="view-audit">
+        <header class="topbar">
+          <div>
+            <h1>Privacy Compliance &amp; Audit Ledger</h1>
+            <p>Hashed query fingerprints · Zero plaintext PII persisted · Real-time guardrail intervention telemetry</p>
+          </div>
+          <button id="btn-refresh-audit" class="btn-ghost">Refresh Ledger</button>
+        </header>
+        <div class="audit-table-wrap">
+          <table class="audit-table">
+            <thead>
+              <tr>
+                <th>Timestamp</th>
+                <th>Event</th>
+                <th>Policy Mode</th>
+                <th>Query Hash</th>
+                <th>Interventions</th>
+                <th>Details</th>
+              </tr>
+            </thead>
+            <tbody id="audit-tbody">
+              <tr><td colspan="6" class="muted">No audit events recorded yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

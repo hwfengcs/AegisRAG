@@ -1,0 +1,23 @@
+services:
+  aegis-rag:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: aegis-rag-server
+    ports:
+      - "${AEGIS_PORT:-8000}:8000"
+    env_file:
+      - .env
+    environment:
+      - AEGIS_DATA_DIR=/app/data
+      - AEGIS_VECTOR_STORE_DIR=/app/vector_store
+      - AEGIS_AUDIT_LOG_PATH=/app/audit_logs/privacy_audit.jsonl
+    volumes:
+      - ./examples/sample_knowledge_base:/app/data:ro
+      - aegis_vectors:/app/vector_store
+      - aegis_audit:/app/audit_logs
+    restart: unless-stopped
+
+volumes:
+  aegis_vectors:
+  aegis_audit:
