@@ -2,6 +2,14 @@
 
 All notable changes to **AegisRAG** are documented here.
 
+## [1.2.0] - 2026-12-04
+
+### Added
+- **ACL-Pruned 2-Hop Entity Knowledge Graph** (`aegis_rag.retrieval.graph`): Extracts bilingual entities and co-occurrence edges anchored to per-chunk `SecurityLabel`s, pruning unauthorized edges BEFORE 2-hop diffusion to prevent transitive Chinese-Wall ACL leakage; integrated into **Tri-Modal 3-Way RRF** (`Dense + BM25 + Entity Graph`).
+- **Budgeted Multi-Step ReAct Research Agent** (`aegis_rag.rag.react_agent`): Implements a bounded `Thought -> Action -> Observation` tool-use loop with loop detection, AST-sandboxed `safe_calculator`, `graph_hop`, `tri_modal_search`, and mid-loop `verify_claims` exposed via CLI (`aegis agent`), REST (`POST /api/agent/run`), and MCP (`aegis_research_agent`).
+- **OpenTelemetry-Compatible Hierarchical Span Tracer** (`aegis_rag.core.tracing`): Records microsecond nested execution spans and latency breakdowns across firewalls, retrieval legs, tools, and verifiers.
+- **5-Variant Multi-Hop Ablation Suite & Mathematical Design Spec** (`docs/ALGORITHMS_AND_DESIGN.md`): Adds cross-document multi-hop queries comparing Dense, BM25, Entity Graph, Hybrid RRF, and Tri-Modal AegisRAG.
+
 ## [1.1.0] - 2026-12-04
 
 ### Added

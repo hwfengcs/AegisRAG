@@ -18,6 +18,7 @@ from aegis_rag.evaluation.redteam import run_redteam_suite
 from aegis_rag.llm.factory import LLMFactory
 from aegis_rag.privacy.rbac import AccessContext, ClearanceLevel, SecurityLabel
 from aegis_rag.rag.engine import AgenticRAGEngine
+from aegis_rag.rag.react_agent import AegisResearchAgent
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -159,6 +160,14 @@ def create_app(config: Optional[AegisConfig] = None) -> FastAPI:
     async def redteam() -> Dict[str, Any]:
         summary = run_redteam_suite(engine)
         return {"success": True, "data": summary.to_dict()}
+
+    @application.post("/api/agent/run")
+    async def run_agent(req: ChatRequest) -> Dict[str, Any]:
+        if req.privacy_mode:
+            engine.set_privacy_mode(req.privacy_mode)
+        ctx = AccessContext.create(tenant_id=req.tenant_id, clearance=req.clearance)
+        res = AegisResearchAgent(engine).run(req.question, access_context=ctx)
+        return {"success": True, "data": res.to_dict()}
 
     @application.post("/api/models/switch")
     async def switch_model(req: ModelSwitchRequest) -> Dict[str, Any]:

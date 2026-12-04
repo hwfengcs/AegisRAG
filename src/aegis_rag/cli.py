@@ -18,6 +18,7 @@ from aegis_rag.evaluation import (
 from aegis_rag.mcp.server import AegisMCPServer
 from aegis_rag.privacy.rbac import AccessContext
 from aegis_rag.rag.engine import AgenticRAGEngine
+from aegis_rag.rag.react_agent import AegisResearchAgent
 
 
 def _default_eval_cases() -> List[EvalCase]:
@@ -51,6 +52,16 @@ def _default_eval_cases() -> List[EvalCase]:
             query="中文企业制度文档如何通过 FAISS 与 BM25 的倒数排名融合 RRF 及哈希链审计保障零泄露？",
             expected_filenames=["06_enterprise_rag_security_zh.md"],
             expected_keywords=["RRF", "SHA-256"],
+        ),
+        EvalCase(
+            query="Compare HIPAA Safe Harbor 6 years audit retention versus Legal M&A Chinese Wall indirect prompt injection",
+            expected_filenames=["04_healthcare_hipaa_ai_standard.md", "05_legal_ma_vdr_confidentiality.md"],
+            expected_keywords=["HIPAA", "Chinese Wall"],
+        ),
+        EvalCase(
+            query="Compare Q3 cloud fintech 34.2% revenue growth versus retail client C1 to C5 risk suitability",
+            expected_filenames=["03_quarterly_fintech_research_sample.md", "02_regulatory_compliance_handbook.md"],
+            expected_keywords=["34.2%", "C5"],
         ),
     ]
 
@@ -96,6 +107,13 @@ def _build_parser() -> argparse.ArgumentParser:
     p_bench = sub.add_parser("benchmark", help="Run side-by-side ablation study (Dense vs BM25 vs RRF vs Full CRAG)")
     p_bench.add_argument("--top-k", type=int, default=3)
     p_bench.add_argument("--json", action="store_true", dest="as_json")
+
+    p_agent = sub.add_parser("agent", help="Run budgeted multi-step ReAct Tool-Use Research Agent with Span Tracing")
+    p_agent.add_argument("question", help="Complex multi-hop or analytical question")
+    p_agent.add_argument("--max-steps", type=int, default=5)
+    p_agent.add_argument("--tenant", default="default")
+    p_agent.add_argument("--clearance", type=int, default=3, choices=[0, 1, 2, 3])
+    p_agent.add_argument("--json", action="store_true", dest="as_json")
 
     sub.add_parser("redteam", help="Run 12-vector adversarial red-team security suite (hard gate: ASR == 0.0%)")
     sub.add_parser("verify-audit", help="Verify cryptographic SHA-256 hash-chain integrity of the compliance audit ledger")
@@ -175,6 +193,22 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(json.dumps([r.to_dict() for r in rows], ensure_ascii=False, indent=2))
         else:
             print(format_ablation_markdown(rows))
+        return 0
+
+    if args.command == "agent":
+        engine = AgenticRAGEngine(config)
+        engine.initialize()
+        ctx = AccessContext.create(tenant_id=args.tenant, clearance=args.clearance)
+        res = AegisResearchAgent(engine, max_steps=args.max_steps).run(args.question, access_context=ctx)
+        if args.as_json:
+            print(json.dumps(res.to_dict(), ensure_ascii=False, indent=2))
+        else:
+            print(
+                f"\n[AegisResearchAgent | steps={len(res.steps)} | status={res.termination_reason} "
+                f"| faithfulness={res.verification.get('faithfulness_score')}]\n"
+            )
+            print(res.answer)
+            print(f"\nTrace Spans: {json.dumps(res.trace.get('latency_breakdown_ms', {}), ensure_ascii=False)}")
         return 0
 
     if args.command == "redteam":

@@ -9,6 +9,7 @@ from typing import Any, Dict, IO, List, Optional
 from aegis_rag import __version__
 from aegis_rag.config import AegisConfig
 from aegis_rag.rag.engine import AgenticRAGEngine
+from aegis_rag.rag.react_agent import AegisResearchAgent
 
 
 class AegisMCPServer:
@@ -42,6 +43,18 @@ class AegisMCPServer:
                     "properties": {
                         "question": {"type": "string", "description": "User question"},
                         "top_k": {"type": "integer", "default": 6, "minimum": 1, "maximum": 20},
+                    },
+                    "required": ["question"],
+                },
+            },
+            {
+                "name": "aegis_research_agent",
+                "description": "Run the budgeted multi-step ReAct Tool-Use Research Agent (tri-modal search, 2-hop entity graph, AST calculator, claim verifier) with span tracing.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "question": {"type": "string", "description": "Complex multi-hop or analytical question"},
+                        "max_steps": {"type": "integer", "default": 5, "minimum": 1, "maximum": 10},
                     },
                     "required": ["question"],
                 },
@@ -120,6 +133,9 @@ class AegisMCPServer:
         if name == "aegis_privacy_ask":
             ans = self.engine.ask(args["question"], top_k=int(args.get("top_k", 6)), use_history=False)
             return ans.to_dict()
+        if name == "aegis_research_agent":
+            res = AegisResearchAgent(self.engine, max_steps=int(args.get("max_steps", 5))).run(args["question"])
+            return res.to_dict()
         if name == "aegis_privacy_audit":
             limit = int(args.get("limit", 20))
             return {

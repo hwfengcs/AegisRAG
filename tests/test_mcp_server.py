@@ -32,7 +32,7 @@ class TestMCPServer(unittest.TestCase):
             tool_names = [t["name"] for t in list_resp["result"]["tools"]]
             self.assertEqual(
                 tool_names,
-                ["aegis_privacy_search", "aegis_privacy_ask", "aegis_privacy_audit"],
+                ["aegis_privacy_search", "aegis_privacy_ask", "aegis_research_agent", "aegis_privacy_audit"],
             )
 
             call_resp = server.handle_request(

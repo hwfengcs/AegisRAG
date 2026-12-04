@@ -1,21 +1,22 @@
-"""Hybrid Retriever: Pre-Fusion RBAC -> Dense + Sparse BM25 -> RRF -> Rerank -> MMR Diversity -> Parent-Child Expansion."""
+"""Tri-Modal Hybrid Retriever: Pre-Fusion RBAC -> Dense FAISS + Sparse BM25 + Entity Graph -> 3-Way RRF -> Rerank -> MMR -> Parent Expansion."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
 from aegis_rag.ingestion.chunker import DocumentChunk
 from aegis_rag.privacy.rbac import AccessContext
 from aegis_rag.retrieval.bm25 import BM25Index
 from aegis_rag.retrieval.embeddings import BaseEmbedder
+from aegis_rag.retrieval.graph import EntityGraphIndex
 from aegis_rag.retrieval.reranker import BaseReranker
 from aegis_rag.retrieval.vector_store import PersistentVectorStore
 
 
 @dataclass
 class RetrievalHit:
-    """Single ranked retrieval result with diagnostic breakdown."""
+    """Single ranked retrieval result with tri-modal diagnostic breakdown."""
 
     chunk_id: str
     filename: str
@@ -23,6 +24,8 @@ class RetrievalHit:
     score: float
     dense_rank: Optional[int] = None
     sparse_rank: Optional[int] = None
+    graph_rank: Optional[int] = None
+    graph_paths: List[str] = field(default_factory=list)
     parent_id: Optional[str] = None
     section_path: str = ""
 
@@ -34,6 +37,8 @@ class RetrievalHit:
             "score": round(float(self.score), 6),
             "dense_rank": self.dense_rank,
             "sparse_rank": self.sparse_rank,
+            "graph_rank": self.graph_rank,
+            "graph_paths": list(self.graph_paths),
             "parent_id": self.parent_id,
             "section_path": self.section_path,
         }
@@ -44,7 +49,7 @@ def _cosine_sim(a: List[float], b: List[float]) -> float:
 
 
 class HybridRetriever:
-    """Production hybrid retrieval pipeline with Pre-Fusion ACL, RRF, Reranking, MMR Diversity, and Parent Expansion."""
+    """Tri-Modal Retrieval Engine: Pre-Fusion ACL + Dense + BM25 + ACL-Pruned Entity Graph + 3-Way RRF + Rerank + MMR."""
 
     def __init__(
         self,
@@ -53,8 +58,9 @@ class HybridRetriever:
         reranker: Optional[BaseReranker] = None,
         *,
         rrf_k: int = 60,
-        dense_weight: float = 0.65,
-        sparse_weight: float = 0.35,
+        dense_weight: float = 0.50,
+        sparse_weight: float = 0.30,
+        graph_weight: float = 0.20,
     ) -> None:
         self.embedder = embedder
         self.vector_store = vector_store
@@ -62,21 +68,25 @@ class HybridRetriever:
         self.rrf_k = rrf_k
         self.dense_weight = dense_weight
         self.sparse_weight = sparse_weight
+        self.graph_weight = graph_weight
         self.bm25 = BM25Index()
+        self.graph = EntityGraphIndex()
 
     def index_chunks(self, chunks: List[DocumentChunk], persist: bool = True) -> Dict[str, Any]:
         texts = [c.content for c in chunks]
         vectors = self.embedder.encode(texts)
         self.vector_store.build(vectors, chunks)
         self.bm25.fit(texts)
+        graph_stats = self.graph.build(chunks)
         if persist:
             self.vector_store.save()
-        return self.vector_store.get_statistics()
+        return {**self.vector_store.get_statistics(), "graph": graph_stats}
 
     def load_existing(self) -> bool:
         if not self.vector_store.load():
             return False
         self.bm25.fit([c.content for c in self.vector_store.chunks])
+        self.graph.build(self.vector_store.chunks)
         return True
 
     def _apply_mmr(
@@ -85,7 +95,6 @@ class HybridRetriever:
         top_k: int,
         mmr_lambda: float = 0.72,
     ) -> List[Tuple[Dict[str, Any], float]]:
-        """Greedy Maximal Marginal Relevance (MMR) to eliminate near-duplicate context chunks."""
         if len(candidates) <= 1:
             return candidates[:top_k]
 
@@ -123,7 +132,7 @@ class HybridRetriever:
         candidate_k: int = 30,
         enable_rerank: bool = True,
         *,
-        mode: str = "hybrid",  # hybrid | dense | sparse
+        mode: str = "tri_modal",  # tri_modal | hybrid | dense | sparse | graph
         access_context: Optional[AccessContext] = None,
         enable_mmr: bool = True,
         mmr_lambda: float = 0.72,
@@ -138,18 +147,23 @@ class HybridRetriever:
 
         dense_results: List[Tuple[int, float]] = []
         sparse_results: List[Tuple[int, float]] = []
+        graph_hits = []
 
-        if mode in {"hybrid", "dense"}:
+        if mode in {"tri_modal", "hybrid", "dense"}:
             q_vec = self.embedder.encode_query(query)
             dense_results = self.vector_store.search(q_vec, top_k=candidate_k, allowed_indices=allowed_indices)
-        if mode in {"hybrid", "sparse"}:
+        if mode in {"tri_modal", "hybrid", "sparse"}:
             sparse_results = self.bm25.search(query, top_k=candidate_k, allowed_indices=allowed_indices)
+        if mode in {"tri_modal", "graph"}:
+            graph_hits = self.graph.search(query, top_k=candidate_k, allowed_indices=allowed_indices)
 
         dense_ranks = {idx: rank for rank, (idx, _) in enumerate(dense_results, start=1)}
         sparse_ranks = {idx: rank for rank, (idx, _) in enumerate(sparse_results, start=1)}
+        graph_ranks = {gh.chunk_idx: rank for rank, gh in enumerate(graph_hits, start=1)}
+        graph_paths_map = {gh.chunk_idx: gh.hop_paths for gh in graph_hits}
 
         fused_scores: Dict[int, float] = {}
-        all_indices = set(dense_ranks.keys()) | set(sparse_ranks.keys())
+        all_indices = set(dense_ranks.keys()) | set(sparse_ranks.keys()) | set(graph_ranks.keys())
         for idx in all_indices:
             score = 0.0
             if idx in dense_ranks:
@@ -158,6 +172,9 @@ class HybridRetriever:
             if idx in sparse_ranks:
                 w_s = 1.0 if mode == "sparse" else self.sparse_weight
                 score += w_s / (self.rrf_k + sparse_ranks[idx])
+            if idx in graph_ranks:
+                w_g = 1.0 if mode == "graph" else self.graph_weight
+                score += w_g / (self.rrf_k + graph_ranks[idx])
             fused_scores[idx] = score
 
         ordered = sorted(fused_scores.items(), key=lambda pair: pair[1], reverse=True)[:candidate_k]
@@ -176,6 +193,8 @@ class HybridRetriever:
                         "section_path": chunk.section_path,
                         "dense_rank": dense_ranks.get(idx),
                         "sparse_rank": sparse_ranks.get(idx),
+                        "graph_rank": graph_ranks.get(idx),
+                        "graph_paths": graph_paths_map.get(idx, []),
                     },
                     score,
                 )
@@ -192,7 +211,6 @@ class HybridRetriever:
         else:
             selected_pairs = ranked_pairs[:top_k]
 
-        # Small-to-Big Parent Context Expansion with parent-level deduplication
         hits: List[RetrievalHit] = []
         seen_parents: set[str] = set()
         for doc, score in selected_pairs:
@@ -214,6 +232,8 @@ class HybridRetriever:
                     score=score,
                     dense_rank=doc.get("dense_rank"),
                     sparse_rank=doc.get("sparse_rank"),
+                    graph_rank=doc.get("graph_rank"),
+                    graph_paths=doc.get("graph_paths", []),
                     parent_id=pid,
                     section_path=doc.get("section_path", ""),
                 )

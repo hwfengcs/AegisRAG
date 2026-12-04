@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Self-Hosted, Privacy-First Enterprise Agentic RAG Engine for Regulated Industries</strong><br />
-  <em>Cryptographic Pseudonymization · Pre-Fusion RBAC · Small-to-Big Hierarchical Indexing · Adaptive CRAG + RRF + MMR · Native MCP</em>
+  <em>Tri-Modal Retrieval (FAISS + BM25 + ACL-Pruned Entity Graph) · Budgeted ReAct Tool-Use Agent · Cryptographic Privacy · Prompt Injection Firewall · Native MCP</em>
 </p>
 
 <p align="center">
@@ -57,6 +57,9 @@ Regulated enterprises across **Financial Services, Legal, Healthcare, and Sovere
 | **5. Direct & Indirect Prompt Injection Firewall + Hash-Chained Audit** | Blocks English/Chinese jailbreaks & provenance exfiltration probes on ingress; neutralizes indirect injections hidden inside untrusted PDFs/DOCX before context assembly; appends every event to a **SHA-256 hash-chained tamper-evident JSONL ledger** (`verify_audit_chain()`). | **0.0% Attack Success Rate** across 12-vector red-team probes + SOC 2 tamper-evident auditing. |
 | **6. Claim-Level Faithfulness & Numeric Fact Verifier** | Decomposes generated answers into atomic claims, verifies every quantitative metric/percentage/currency figure against retrieved evidence, and scores `hallucination_risk` (`low` / `medium` / `high`). | Real-time numerical hallucination detection on financial & clinical queries. |
 | **7. Incremental Content-Addressed Indexing + Scoped Cache** | `ContentManifest` tracks per-file SHA-256 hashes for O(1) skip & live single-document upsert/delete (`POST /api/documents/upsert`); `ScopedQueryCache` partitions LRU keys by `(tenant_id, clearance, roles, privacy_mode)`. | Fast live knowledge updates + sub-ms repeat latency with zero cross-policy cache poisoning. |
+| **8. ACL-Pruned 2-Hop Entity Graph + Budgeted ReAct Agent** | `EntityGraphIndex` performs **per-edge RBAC-pruned 2-hop graph diffusion** (preventing transitive Chinese-Wall leaks in GraphRAG) fused via 3-way RRF. `AegisResearchAgent` runs a budgeted `Thought -> Action -> Observation` loop with loop detection, AST-sandboxed `safe_calculator`, and OpenTelemetry-compatible **Span Tree Tracing**. | True multi-step cross-document agentic reasoning with microsecond observability & zero transitive ACL leaks. |
+
+> For full mathematical formulations, security proofs, and Big-O complexity tables, see **[`docs/ALGORITHMS_AND_DESIGN.md`](docs/ALGORITHMS_AND_DESIGN.md)**.
 
 ---
 
@@ -135,6 +138,9 @@ aegis eval --top-k 5
 # Run side-by-side Ablation Study (Dense vs BM25 vs RRF vs Full AegisRAG)
 aegis benchmark --top-k 3
 
+# Run the budgeted multi-step ReAct Tool-Use Research Agent with OpenTelemetry-style Span Tracing
+aegis agent "Compare HIPAA 6-year retention with Chinese Wall RBAC and compute 140 - 130."
+
 # Run 12-Vector Adversarial Red-Team Security Suite (hard CI gate: ASR == 0.0%)
 aegis redteam
 
@@ -189,7 +195,7 @@ Connect **Claude Desktop**, **Cursor**, **Windsurf**, or **OpenCode** directly t
 }
 ```
 
-Exposed MCP tools: `aegis_privacy_search`, `aegis_privacy_ask`, `aegis_privacy_audit`. See [`docs/MCP_INTEGRATION.md`](docs/MCP_INTEGRATION.md).
+Exposed MCP tools: `aegis_privacy_search`, `aegis_privacy_ask`, `aegis_research_agent`, `aegis_privacy_audit`. See [`docs/MCP_INTEGRATION.md`](docs/MCP_INTEGRATION.md).
 
 ---
 

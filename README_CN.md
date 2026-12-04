@@ -34,6 +34,7 @@
 | **4. 自适应 CRAG + 多查询 RRF + MMR 去重** | 自动判定查询复杂度（直连检索 vs. 多跳拆解多路 RRF 融合）；基于覆盖度/双路一致性/得分边际对证据分级（`CORRECT` / `AMBIGUOUS` / `INCORRECT`），模糊时触发**二次修正检索 + 句级 Strip-and-Refine 知识蒸馏**，并用 **MMR 最大边际相关性**消除冗余切片、无证据时主动拒答。 | 显著提升复杂查询召回率与上下文信息密度，大幅抑制幻觉。 |
 | **5. 直接/间接提示词注入防火墙 + 哈希链防篡改审计** | 入站拦截中英文越狱与溯源探测；上下文组装前清洗潜藏在第三方 PDF/DOCX 中的间接注入指令；所有日志通过 `SHA-256(prev_hash \|\| payload)` 串联落盘并支持 `aegis verify-audit` 一键防篡改校验。 | 12 维红队对抗攻击成功率 **`ASR = 0.0%`**，满足 SOC 2 审计防篡改要求。 |
 | **6. 声明级忠实度与数值核验 + 内容寻址增量索引** | 逐句拆解回答并核验所有百分比/金额/条款数值是否真实源自召回证据；`ContentManifest` 基于 SHA-256 指纹实现 O(1) 跳过未变更文件与在线单文档增删（`POST /api/documents/upsert`）。 | 实时暴露金融/医疗数值幻觉风险，免全量重建索引。 |
+| **7. 边级 ACL 剪枝知识图谱 + 有界 ReAct 工具调用 Agent** | `EntityGraphIndex` 在 2-Hop 实体图谱扩散中逐边校验租户与密级权限，根除传统 GraphRAG 的**传递性中国墙侧信道泄露**并与 Dense/BM25 做三路 RRF；`AegisResearchAgent` 提供带循环防死锁、AST 沙箱计算器与 OpenTelemetry 级 Span 耗时追踪的多步推理闭环。 | 支持跨文档多跳推理与完整 Agent 轨迹可观测性，详见 [`docs/ALGORITHMS_AND_DESIGN.md`](docs/ALGORITHMS_AND_DESIGN.md)。 |
 
 ---
 

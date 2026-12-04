@@ -66,9 +66,9 @@ class TestHierarchicalAndCRAG(unittest.TestCase):
                 EvalCase("Q3 cloud fintech revenue growth 34.2% margin", ["03_quarterly_fintech_research_sample.md"]),
             ]
             rows = run_ablation_study(engine, cases, top_k=3)
-            self.assertEqual(len(rows), 4)
+            self.assertEqual(len(rows), 5)
             md_table = format_ablation_markdown(rows)
-            self.assertIn("AegisRAG Full", md_table)
+            self.assertIn("AegisRAG Tri-Modal", md_table)
             self.assertEqual(rows[-1].privacy_leakage_rate, 0.0)
 
     def test_scoped_cache_key_isolation(self) -> None:

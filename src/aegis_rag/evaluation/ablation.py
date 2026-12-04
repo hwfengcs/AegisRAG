@@ -1,4 +1,4 @@
-"""Quantitative Ablation Benchmark comparing Dense-Only, BM25-Only, Hybrid RRF, and Full AegisRAG v2 (CRAG + MMR + Rerank)."""
+"""5-Variant Quantitative Ablation Benchmark: Dense vs BM25 vs Graph vs Hybrid RRF vs Tri-Modal AegisRAG (CRAG+MMR+Rerank)."""
 
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ class AblationRow:
 
 
 def run_ablation_study(engine: AgenticRAGEngine, cases: List[EvalCase], top_k: int = 3) -> List[AblationRow]:
-    """Compare retrieval variants side-by-side on identical queries and corpus."""
+    """Compare 5 retrieval architectures side-by-side on identical single-hop & multi-hop cross-document queries."""
     if not engine.is_initialized:
         engine.initialize()
 
@@ -39,8 +39,9 @@ def run_ablation_study(engine: AgenticRAGEngine, cases: List[EvalCase], top_k: i
     variants = [
         ("Dense-Only (FAISS)", {"mode": "dense", "enable_rerank": False, "enable_mmr": False, "use_crag": False}),
         ("Sparse-Only (BM25)", {"mode": "sparse", "enable_rerank": False, "enable_mmr": False, "use_crag": False}),
+        ("Entity-Graph Only (2-Hop)", {"mode": "graph", "enable_rerank": False, "enable_mmr": False, "use_crag": False}),
         ("Hybrid RRF (Dense+BM25)", {"mode": "hybrid", "enable_rerank": False, "enable_mmr": False, "use_crag": False}),
-        ("AegisRAG Full (RRF+Rerank+MMR+CRAG)", {"mode": "hybrid", "enable_rerank": True, "enable_mmr": True, "use_crag": True}),
+        ("AegisRAG Tri-Modal (RRF+Graph+MMR+CRAG)", {"mode": "tri_modal", "enable_rerank": True, "enable_mmr": True, "use_crag": True}),
     ]
 
     rows: List[AblationRow] = []
