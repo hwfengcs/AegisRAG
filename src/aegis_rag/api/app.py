@@ -1,10 +1,10 @@
-"""FastAPI application providing REST + SSE endpoints and serving the AegisRAG Web Workbench."""
+"""FastAPI application providing REST + SSE endpoints, Incremental Upsert, Red-Team Audit & Web Workbench."""
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -14,8 +14,9 @@ from pydantic import BaseModel, Field
 
 from aegis_rag import __version__
 from aegis_rag.config import AegisConfig
+from aegis_rag.evaluation.redteam import run_redteam_suite
 from aegis_rag.llm.factory import LLMFactory
-from aegis_rag.privacy.rbac import AccessContext
+from aegis_rag.privacy.rbac import AccessContext, ClearanceLevel, SecurityLabel
 from aegis_rag.rag.engine import AgenticRAGEngine
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -38,6 +39,14 @@ class SearchRequest(BaseModel):
     clearance: int = Field(default=3, ge=0, le=3)
 
 
+class DocumentUpsertRequest(BaseModel):
+    filename: str = Field(..., min_length=1)
+    content: str = Field(..., min_length=10)
+    tenant_id: str = Field(default="default")
+    clearance: int = Field(default=1, ge=0, le=3)
+    allowed_roles: List[str] = Field(default_factory=list)
+
+
 class PrivacyModeRequest(BaseModel):
     mode: str = Field(..., pattern="^(strict_zero_leak|citation_safe|audit_only)$")
 
@@ -52,7 +61,7 @@ def create_app(config: Optional[AegisConfig] = None) -> FastAPI:
 
     application = FastAPI(
         title="AegisRAG API",
-        description="Privacy-First Enterprise Agentic RAG Engine",
+        description="Privacy-First Enterprise Agentic RAG Engine with Injection Defense, Pre-Fusion RBAC & Hash-Chained Auditing",
         version=__version__,
     )
     application.add_middleware(
@@ -97,9 +106,29 @@ def create_app(config: Optional[AegisConfig] = None) -> FastAPI:
         files = engine.vector_store.get_filenames()
         return {"success": True, "data": {"count": len(files), "documents": files}}
 
+    @application.post("/api/documents/upsert")
+    async def upsert_document(req: DocumentUpsertRequest) -> Dict[str, Any]:
+        label = SecurityLabel(
+            tenant_id=req.tenant_id,
+            clearance=ClearanceLevel(req.clearance),
+            allowed_roles=frozenset(req.allowed_roles),
+        )
+        res = engine.upsert_document(req.filename, req.content, security_label=label)
+        return {"success": True, "data": res}
+
+    @application.delete("/api/documents/{filename}")
+    async def delete_document(filename: str) -> Dict[str, Any]:
+        res = engine.delete_document(filename)
+        return {"success": True, "data": res}
+
     @application.post("/api/index/rebuild")
     async def rebuild_index() -> Dict[str, Any]:
         res = engine.initialize(force_rebuild=True)
+        return {"success": True, "data": res}
+
+    @application.post("/api/index/sync")
+    async def sync_index() -> Dict[str, Any]:
+        res = engine.sync_directory()
         return {"success": True, "data": res}
 
     @application.post("/api/privacy/mode")
@@ -109,13 +138,27 @@ def create_app(config: Optional[AegisConfig] = None) -> FastAPI:
 
     @application.get("/api/privacy/audit")
     async def privacy_audit(limit: int = 30) -> Dict[str, Any]:
+        ok, entries, err = engine.guardrails.verify_audit_chain()
         return {
             "success": True,
             "data": {
                 "privacy_mode": engine.policy.mode.value,
+                "chain_valid": ok,
+                "verified_entries": entries,
+                "chain_error": err,
                 "events": engine.guardrails.get_recent_audit_events(limit=limit),
             },
         }
+
+    @application.get("/api/privacy/audit/verify")
+    async def verify_audit() -> Dict[str, Any]:
+        ok, entries, err = engine.guardrails.verify_audit_chain()
+        return {"success": True, "data": {"valid": ok, "verified_entries": entries, "error": err}}
+
+    @application.post("/api/security/redteam")
+    async def redteam() -> Dict[str, Any]:
+        summary = run_redteam_suite(engine)
+        return {"success": True, "data": summary.to_dict()}
 
     @application.post("/api/models/switch")
     async def switch_model(req: ModelSwitchRequest) -> Dict[str, Any]:

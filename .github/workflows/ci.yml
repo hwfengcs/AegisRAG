@@ -27,7 +27,7 @@ jobs:
           PYTHONPATH: src
         run: python -m unittest discover -s tests -v
 
-      - name: Run zero-leakage privacy & ablation evaluation gate
+      - name: Run zero-leakage privacy, ablation & red-team security gates
         env:
           PYTHONPATH: src
           AEGIS_EMBEDDING_BACKEND: hash
@@ -35,6 +35,8 @@ jobs:
         run: |
           python -m aegis_rag.cli eval --top-k 3
           python -m aegis_rag.cli benchmark --top-k 3
+          python -m aegis_rag.cli redteam
+          python -m aegis_rag.cli verify-audit
 
   lint:
     name: Ruff Static Analysis

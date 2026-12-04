@@ -1,4 +1,4 @@
-.PHONY: install dev test lint serve mcp eval benchmark docker-up docker-down clean
+.PHONY: install dev test lint serve mcp eval benchmark redteam docker-up docker-down clean
 
 install:
 	pip install -e ".[retrieval]"
@@ -23,6 +23,9 @@ eval:
 
 benchmark:
 	PYTHONPATH=src python3 -m aegis_rag.cli benchmark --top-k 3
+
+redteam:
+	PYTHONPATH=src python3 -m aegis_rag.cli redteam
 
 docker-up:
 	docker compose up --build -d

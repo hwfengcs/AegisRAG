@@ -109,11 +109,16 @@
       <section class="view" id="view-audit">
         <header class="topbar">
           <div>
-            <h1>Privacy Compliance &amp; Audit Ledger</h1>
-            <p>Hashed query fingerprints · Zero plaintext PII persisted · Real-time guardrail intervention telemetry</p>
+            <h1>Privacy Compliance, Hash-Chain Audit &amp; Red-Team Suite</h1>
+            <p>Cryptographic SHA-256 hash-chained JSONL ledger · Zero plaintext PII · Live 12-vector adversarial defense verification</p>
           </div>
-          <button id="btn-refresh-audit" class="btn-ghost">Refresh Ledger</button>
+          <div class="topbar-actions">
+            <span class="pill pill-emerald" id="chain-badge">CHAIN VERIFIED</span>
+            <button id="btn-run-redteam" class="btn-primary">Run 12-Vector Red-Team</button>
+            <button id="btn-refresh-audit" class="btn-ghost">Refresh Ledger</button>
+          </div>
         </header>
+        <pre class="output-box" id="redteam-output" style="max-height: 170px; display: none;"></pre>
         <div class="audit-table-wrap">
           <table class="audit-table">
             <thead>

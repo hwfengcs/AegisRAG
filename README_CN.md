@@ -32,7 +32,8 @@
 | **2. 融合前多租户 RBAC 与密级过滤** | 每个切片携带独立 `SecurityLabel(tenant_id, clearance, allowed_roles)`，在 Dense FAISS 检索与 Sparse BM25 检索**排序融合之前**完成权限裁剪。 | 从数学上杜绝跨租户越权泄露与后置过滤导致的 `top_k` 空洞问题。 |
 | **3. Small-to-Big 父子层次索引** | `HierarchicalChunker` 基于 Markdown 标题面包屑切分粗粒度 **Parent 上下文块**与细粒度 **Child 检索跨度**；检索精准命中 Child 后自动去重回溯完整 Parent 上下文。 | 同时兼顾短块高召回精度与长块生成上下文完整性。 |
 | **4. 自适应 CRAG + 多查询 RRF + MMR 去重** | 自动判定查询复杂度（直连检索 vs. 多跳拆解多路 RRF 融合）；基于覆盖度/双路一致性/得分边际对证据分级（`CORRECT` / `AMBIGUOUS` / `INCORRECT`），模糊时触发**二次修正检索 + 句级 Strip-and-Refine 知识蒸馏**，并用 **MMR 最大边际相关性**消除冗余切片、无证据时主动拒答。 | 显著提升复杂查询召回率与上下文信息密度，大幅抑制幻觉。 |
-| **5. 租户/策略隔离缓存 + 自动化消融评测** | `ScopedQueryCache` 按 `(tenant_id, clearance, roles, privacy_mode, model, query_hash)` 严格隔离缓存；内置 `aegis benchmark` 一键输出 Dense / BM25 / RRF / Full CRAG 四路消融实验表。 | 杜绝跨策略缓存污染，提供可复现的科研与工程级 CI 门禁。 |
+| **5. 直接/间接提示词注入防火墙 + 哈希链防篡改审计** | 入站拦截中英文越狱与溯源探测；上下文组装前清洗潜藏在第三方 PDF/DOCX 中的间接注入指令；所有日志通过 `SHA-256(prev_hash \|\| payload)` 串联落盘并支持 `aegis verify-audit` 一键防篡改校验。 | 12 维红队对抗攻击成功率 **`ASR = 0.0%`**，满足 SOC 2 审计防篡改要求。 |
+| **6. 声明级忠实度与数值核验 + 内容寻址增量索引** | 逐句拆解回答并核验所有百分比/金额/条款数值是否真实源自召回证据；`ContentManifest` 基于 SHA-256 指纹实现 O(1) 跳过未变更文件与在线单文档增删（`POST /api/documents/upsert`）。 | 实时暴露金融/医疗数值幻觉风险，免全量重建索引。 |
 
 ---
 

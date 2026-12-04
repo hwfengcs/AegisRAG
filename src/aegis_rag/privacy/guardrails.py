@@ -1,4 +1,4 @@
-"""3-Layer Privacy Guardrails: Coreference-Preserving PII Pseudonymization, Entropy Secret Detection, Context Isolation & Audit Trail."""
+"""3-Layer Privacy Guardrails: HMAC Pseudonymization, Entropy Secrets, Injection Firewall & Hash-Chained Audit Ledger."""
 
 from __future__ import annotations
 
@@ -10,8 +10,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from aegis_rag.privacy.injection import InjectionScanResult, PromptInjectionFirewall
 from aegis_rag.privacy.policies import PrivacyMode, PrivacyPolicy
 from aegis_rag.privacy.vault import PseudonymVault, find_high_entropy_secrets
+
+GENESIS_HASH = "0" * 64
 
 
 @dataclass
@@ -25,6 +28,9 @@ class PrivacyReport:
     blocklist_hits: int = 0
     metadata_stripped: bool = False
     pseudonymized_entities: int = 0
+    injection_blocked: bool = False
+    injection_risk_score: float = 0.0
+    indirect_injections_neutralized: int = 0
     clean: bool = True
 
     def total_interventions(self) -> int:
@@ -33,6 +39,8 @@ class PrivacyReport:
             + self.entropy_secrets_caught
             + self.source_leakage_scrubs
             + self.blocklist_hits
+            + self.indirect_injections_neutralized
+            + (1 if self.injection_blocked else 0)
         )
 
     def to_dict(self) -> Dict[str, Any]:
@@ -44,6 +52,9 @@ class PrivacyReport:
             "blocklist_hits": self.blocklist_hits,
             "metadata_stripped": self.metadata_stripped,
             "pseudonymized_entities": self.pseudonymized_entities,
+            "injection_blocked": self.injection_blocked,
+            "injection_risk_score": round(self.injection_risk_score, 4),
+            "indirect_injections_neutralized": self.indirect_injections_neutralized,
             "total_interventions": self.total_interventions(),
             "clean": self.clean,
         }
@@ -51,7 +62,7 @@ class PrivacyReport:
 
 @dataclass
 class AuditEvent:
-    """Immutable compliance audit entry written to JSONL ledger."""
+    """Cryptographically hash-chained compliance audit entry."""
 
     timestamp: float
     event_type: str
@@ -59,9 +70,10 @@ class AuditEvent:
     query_fingerprint: str
     interventions: int
     details: Dict[str, Any]
+    prev_hash: str
+    entry_hash: str
 
 
-# High-precision regex detectors for PII, financial identifiers, and known API secrets
 _PII_PATTERNS: List[Tuple[str, re.Pattern[str], str]] = [
     (
         "api_secret",
@@ -105,7 +117,6 @@ _PII_PATTERNS: List[Tuple[str, re.Pattern[str], str]] = [
     ),
 ]
 
-# Phrases and patterns that inadvertently leak internal document provenance in STRICT_ZERO_LEAK mode
 _SOURCE_LEAKAGE_PATTERNS: List[re.Pattern[str]] = [
     re.compile(
         r"(?:根据|依据|参考|据)(?:提供的|上述|内部|以下)?(?:参考)?(?:文档|文件|资料|手册|PDF|Word)(?:显示|提到|内容|表明|规定)?[，,:：\s]*",
@@ -121,25 +132,49 @@ _SOURCE_LEAKAGE_PATTERNS: List[re.Pattern[str]] = [
 ]
 
 
+def _compute_entry_hash(prev_hash: str, body: Dict[str, Any]) -> str:
+    canonical = json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(f"{prev_hash}:{canonical}".encode("utf-8")).hexdigest()
+
+
 class PrivacyGuardrails:
-    """Enforces 3-layer privacy protection across ingestion, retrieval, and generation."""
+    """Enforces 3-layer privacy protection, prompt injection defense, and tamper-evident audit logging."""
 
     def __init__(self, policy: Optional[PrivacyPolicy] = None, use_pseudonym_vault: bool = True):
         self.policy = policy or PrivacyPolicy()
         self.use_pseudonym_vault = use_pseudonym_vault
+        self.firewall = PromptInjectionFirewall()
         self._blocklist_patterns: List[re.Pattern[str]] = [
             re.compile(re.escape(term), re.IGNORECASE)
             for term in self.policy.custom_blocklist
             if term.strip()
         ]
         self._recent_events: List[Dict[str, Any]] = []
+        self._last_hash: str = self._load_tail_hash()
+
+    def _load_tail_hash(self) -> str:
+        if not self.policy.audit_log_path:
+            return GENESIS_HASH
+        log_path = Path(self.policy.audit_log_path)
+        if not log_path.exists():
+            return GENESIS_HASH
+        try:
+            lines = [ln for ln in log_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+            if not lines:
+                return GENESIS_HASH
+            return str(json.loads(lines[-1]).get("entry_hash", GENESIS_HASH))
+        except Exception:
+            return GENESIS_HASH
+
+    def scan_injection(self, query: str) -> InjectionScanResult:
+        return self.firewall.scan_query(query)
 
     def sanitize_input(
         self,
         text: str,
         vault: Optional[PseudonymVault] = None,
     ) -> Tuple[str, PrivacyReport]:
-        """Layer 1: Coreference-preserving PII/secret pseudonymization + Shannon-entropy secret detection."""
+        """Layer 1: Coreference-preserving PII pseudonymization + Shannon-entropy secret detection."""
         report = PrivacyReport(mode=self.policy.mode.value)
         sanitized = text
         active_vault = vault if vault is not None else (PseudonymVault() if self.use_pseudonym_vault else None)
@@ -160,7 +195,6 @@ class PrivacyGuardrails:
                 if count > 0:
                     report.pii_redactions[name] = report.pii_redactions.get(name, 0) + count
 
-        # Catch unknown high-entropy API keys / bearer tokens via Shannon entropy analysis
         if self.policy.redact_secrets:
             for secret_tok in find_high_entropy_secrets(sanitized):
                 replacement = active_vault.tokenize("HIGH_ENTROPY_SECRET", secret_tok) if active_vault else "[REDACTED_SECRET]"
@@ -186,29 +220,35 @@ class PrivacyGuardrails:
         self,
         retrieved_items: List[Dict[str, Any]],
         vault: Optional[PseudonymVault] = None,
+        report: Optional[PrivacyReport] = None,
     ) -> Tuple[List[Dict[str, Any]], bool]:
-        """Layer 2: Strip or anonymize source metadata before assembling the LLM context window."""
+        """Layer 2: Neutralize indirect prompt injections in chunks and isolate source metadata."""
+        def _clean_chunk(raw_text: str) -> str:
+            inj = self.firewall.sanitize_chunk(raw_text)
+            if inj.matched_rules and report is not None:
+                report.indirect_injections_neutralized += len(inj.matched_rules)
+            clean_text, _ = self.sanitize_input(inj.sanitized_text, vault=vault)
+            return clean_text
+
         if self.policy.mode == PrivacyMode.STRICT_ZERO_LEAK or self.policy.strip_source_metadata:
-            isolated = []
-            for item in retrieved_items:
-                clean_text, _ = self.sanitize_input(item.get("content", ""), vault=vault)
-                isolated.append({"content": clean_text})
+            isolated = [{"content": _clean_chunk(item.get("content", ""))} for item in retrieved_items]
             return isolated, True
 
         if self.policy.mode == PrivacyMode.CITATION_SAFE:
-            anonymized = []
-            for idx, item in enumerate(retrieved_items, start=1):
-                clean_text, _ = self.sanitize_input(item.get("content", ""), vault=vault)
-                anonymized.append(
-                    {
-                        "source_id": f"SRC-{idx:02d}",
-                        "content": clean_text,
-                        "score": round(float(item.get("score", 0.0)), 4),
-                    }
-                )
+            anonymized = [
+                {
+                    "source_id": f"SRC-{idx:02d}",
+                    "content": _clean_chunk(item.get("content", "")),
+                    "score": round(float(item.get("score", 0.0)), 4),
+                }
+                for idx, item in enumerate(retrieved_items, start=1)
+            ]
             return anonymized, False
 
-        return [dict(item) for item in retrieved_items], False
+        return [
+            {**item, "content": _clean_chunk(item.get("content", ""))}
+            for item in retrieved_items
+        ], False
 
     def scrub_output(
         self,
@@ -258,7 +298,6 @@ class PrivacyGuardrails:
         return cleaned, active_report
 
     def detect_leakage(self, text: str, known_filenames: Optional[List[str]] = None) -> List[str]:
-        """Inspect text for any residual PII, high-entropy secret, or filename disclosure."""
         findings: List[str] = []
         for name, pattern, _ in _PII_PATTERNS:
             if pattern.search(text):
@@ -283,24 +322,21 @@ class PrivacyGuardrails:
         report: PrivacyReport,
         extra: Optional[Dict[str, Any]] = None,
     ) -> AuditEvent:
-        """Append a privacy-safe (hashed query) audit event to JSONL ledger and ring buffer."""
+        """Append a cryptographically hash-chained audit entry to the JSONL compliance ledger."""
         fingerprint = hashlib.sha256(query.encode("utf-8")).hexdigest()[:16]
-        event = AuditEvent(
-            timestamp=time.time(),
-            event_type=event_type,
-            privacy_mode=self.policy.mode.value,
-            query_fingerprint=fingerprint,
-            interventions=report.total_interventions(),
-            details={**report.to_dict(), **(extra or {})},
-        )
-        payload = {
-            "timestamp": event.timestamp,
-            "event_type": event.event_type,
-            "privacy_mode": event.privacy_mode,
-            "query_fingerprint": event.query_fingerprint,
-            "interventions": event.interventions,
-            "details": event.details,
+        body = {
+            "timestamp": round(time.time(), 6),
+            "event_type": event_type,
+            "privacy_mode": self.policy.mode.value,
+            "query_fingerprint": fingerprint,
+            "interventions": report.total_interventions(),
+            "details": {**report.to_dict(), **(extra or {})},
         }
+        prev_hash = self._last_hash
+        entry_hash = _compute_entry_hash(prev_hash, body)
+        self._last_hash = entry_hash
+
+        payload = {**body, "prev_hash": prev_hash, "entry_hash": entry_hash}
         self._recent_events.append(payload)
         if len(self._recent_events) > 200:
             self._recent_events = self._recent_events[-200:]
@@ -314,7 +350,47 @@ class PrivacyGuardrails:
             except OSError:
                 pass
 
-        return event
+        return AuditEvent(
+            timestamp=body["timestamp"],
+            event_type=event_type,
+            privacy_mode=self.policy.mode.value,
+            query_fingerprint=fingerprint,
+            interventions=report.total_interventions(),
+            details=body["details"],
+            prev_hash=prev_hash,
+            entry_hash=entry_hash,
+        )
+
+    def verify_audit_chain(self, log_path: Optional[str | Path] = None) -> Tuple[bool, int, Optional[str]]:
+        """Verify cryptographic SHA-256 hash chain integrity of the JSONL audit ledger."""
+        target = Path(log_path or self.policy.audit_log_path)
+        if not target.exists():
+            return True, 0, None
+
+        expected_prev = GENESIS_HASH
+        count = 0
+        for line_no, raw in enumerate(target.read_text(encoding="utf-8").splitlines(), start=1):
+            if not raw.strip():
+                continue
+            try:
+                record = json.loads(raw)
+            except json.JSONDecodeError:
+                return False, count, f"Corrupted JSON at line {line_no}"
+
+            prev_hash = record.get("prev_hash")
+            entry_hash = record.get("entry_hash")
+            if prev_hash != expected_prev:
+                return False, count, f"Chain break at line {line_no}: expected prev_hash={expected_prev[:12]}..."
+
+            body = {k: v for k, v in record.items() if k not in {"prev_hash", "entry_hash"}}
+            recomputed = _compute_entry_hash(prev_hash, body)
+            if recomputed != entry_hash:
+                return False, count, f"Tampered payload detected at line {line_no}"
+
+            expected_prev = entry_hash
+            count += 1
+
+        return True, count, None
 
     def get_recent_audit_events(self, limit: int = 50) -> List[Dict[str, Any]]:
         return list(reversed(self._recent_events[-limit:]))

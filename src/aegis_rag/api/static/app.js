@@ -21,6 +21,12 @@ async function fetchAudit() {
   const res = await fetch("/api/privacy/audit?limit=40");
   const json = await res.json();
   const tbody = $("#audit-tbody");
+  if (json.success && $("#chain-badge")) {
+    const ok = json.data.chain_valid;
+    $("#chain-badge").textContent = ok
+      ? `CHAIN VERIFIED (${json.data.verified_entries})`
+      : "CHAIN TAMPERED!";
+  }
   if (!json.success || !json.data.events.length) {
     tbody.innerHTML = '<tr><td colspan="6" class="muted">No audit events recorded yet.</td></tr>';
     return;
@@ -89,9 +95,10 @@ async function sendQuestion(question) {
         } else if (ev.type === "done") {
           botEl.textContent = ev.data.final_answer || full;
           const r = ev.data.privacy_report || {};
+          const v = ev.data.verification || {};
           const meta = document.createElement("div");
           meta.className = "msg-meta";
-          meta.textContent = `Policy: ${r.mode} · Guardrail interventions: ${r.total_interventions ?? 0} · ${ev.data.latency_ms}ms`;
+          meta.textContent = `Policy: ${r.mode} · Faithfulness: ${v.faithfulness_score ?? "—"} · Interventions: ${r.total_interventions ?? 0} · ${ev.data.latency_ms}ms`;
           botEl.appendChild(meta);
         }
       }
@@ -161,5 +168,15 @@ $("#btn-clear-chat").addEventListener("click", async () => {
 });
 
 $("#btn-refresh-audit").addEventListener("click", fetchAudit);
+
+$("#btn-run-redteam")?.addEventListener("click", async () => {
+  const out = $("#redteam-output");
+  out.style.display = "block";
+  out.textContent = "Executing 12-vector adversarial red-team suite (injection, exfiltration, PII echo, RBAC, hash-chain)…";
+  const res = await fetch("/api/security/redteam", { method: "POST" });
+  const json = await res.json();
+  out.textContent = JSON.stringify(json.data, null, 2);
+  fetchAudit();
+});
 
 fetchStatus();

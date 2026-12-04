@@ -16,6 +16,7 @@
   <img src="https://img.shields.io/badge/Python-3.9%2B-3B82F6?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.9+" />
   <img src="https://img.shields.io/badge/MCP-Native-A855F7?style=for-the-badge" alt="MCP Native" />
   <img src="https://img.shields.io/badge/Privacy_Leakage-0.0%25-059669?style=for-the-badge" alt="0% Leakage" />
+  <img src="https://img.shields.io/badge/Red--Team_ASR-0.0%25-0D9488?style=for-the-badge" alt="0% Attack Success Rate" />
 </p>
 
 <p align="center">
@@ -53,7 +54,9 @@ Regulated enterprises across **Financial Services, Legal, Healthcare, and Sovere
 | **2. Pre-Fusion Multi-Tenant RBAC & Security Clearance** | Every chunk stores an isolated `SecurityLabel(tenant_id, clearance, allowed_roles)`. Both Dense FAISS and Sparse BM25 evaluate `AccessContext.permits()` **before ranking and RRF fusion**. | Mathematically eliminates cross-tenant leaks and post-filter `top_k` starvation. |
 | **3. Hierarchical Small-to-Big Indexing** | `HierarchicalChunker` segments documents by Markdown heading breadcrumbs into coarse **Parent Context Blocks** and overlapping fine-grained **Child Retrieval Spans**. Searches on Children, expands & deduplicates into Parents. | Maximizes retrieval precision without sacrificing synthesis context completeness. |
 | **4. Adaptive CRAG + Multi-Query RRF + MMR Diversity** | Classifies query complexity (`direct` vs. `decomposed` multi-query RRF), grades retrieval confidence (`CORRECT` / `AMBIGUOUS` / `INCORRECT`), triggers **corrective reformulation + Strip-and-Refine sentence distillation** on ambiguity, filters duplicates via greedy **Maximal Marginal Relevance (MMR)**, and abstains cleanly when evidence is missing. | Higher multi-hop recall, denser non-redundant context windows, and fewer hallucinations. |
-| **5. Tenant & Policy-Scoped LRU Cache + Ablation Gate** | `ScopedQueryCache` partitions cache keys by `(tenant_id, clearance, roles, privacy_mode, model, query_hash)`. Built-in `aegis benchmark` runs side-by-side Dense / BM25 / RRF / Full CRAG ablation studies. | Sub-millisecond repeat latency with zero cross-policy cache poisoning + reproducible CI benchmarks. |
+| **5. Direct & Indirect Prompt Injection Firewall + Hash-Chained Audit** | Blocks English/Chinese jailbreaks & provenance exfiltration probes on ingress; neutralizes indirect injections hidden inside untrusted PDFs/DOCX before context assembly; appends every event to a **SHA-256 hash-chained tamper-evident JSONL ledger** (`verify_audit_chain()`). | **0.0% Attack Success Rate** across 12-vector red-team probes + SOC 2 tamper-evident auditing. |
+| **6. Claim-Level Faithfulness & Numeric Fact Verifier** | Decomposes generated answers into atomic claims, verifies every quantitative metric/percentage/currency figure against retrieved evidence, and scores `hallucination_risk` (`low` / `medium` / `high`). | Real-time numerical hallucination detection on financial & clinical queries. |
+| **7. Incremental Content-Addressed Indexing + Scoped Cache** | `ContentManifest` tracks per-file SHA-256 hashes for O(1) skip & live single-document upsert/delete (`POST /api/documents/upsert`); `ScopedQueryCache` partitions LRU keys by `(tenant_id, clearance, roles, privacy_mode)`. | Fast live knowledge updates + sub-ms repeat latency with zero cross-policy cache poisoning. |
 
 ---
 
@@ -131,6 +134,15 @@ aegis eval --top-k 5
 
 # Run side-by-side Ablation Study (Dense vs BM25 vs RRF vs Full AegisRAG)
 aegis benchmark --top-k 3
+
+# Run 12-Vector Adversarial Red-Team Security Suite (hard CI gate: ASR == 0.0%)
+aegis redteam
+
+# Verify Cryptographic SHA-256 Hash-Chain Integrity of Compliance Audit Ledger
+aegis verify-audit
+
+# Incremental content-addressed sync (skips unchanged files in O(1))
+aegis sync --data-dir ./examples/sample_knowledge_base
 ```
 
 ### Python SDK
@@ -181,21 +193,23 @@ Exposed MCP tools: `aegis_privacy_search`, `aegis_privacy_ask`, `aegis_privacy_a
 
 ---
 
-## Benchmarks & Ablation Study
+## Benchmarks, Ablation & Red-Team Gates
 
-Run the reproducible ablation suite and 19-case test suite locally (zero API key required):
+Run the 23-case unit/integration suite, 4-variant ablation study, and 12-vector adversarial red-team suite locally (zero API key required):
 
 ```bash
 make test
 AEGIS_EMBEDDING_BACKEND=hash AEGIS_LLM_PROVIDER=mock make benchmark
+AEGIS_EMBEDDING_BACKEND=hash AEGIS_LLM_PROVIDER=mock make redteam
 ```
 
-| Evaluation Dimension | Metrics / Verification | Target / Hard CI Gate |
+| Verification Gate | Metrics / Attack Vectors | Target / Hard CI Gate |
 |---|---|:---:|
-| **Retrieval Precision** | `Recall@K`, `MRR`, `NDCG@K` across Dense / BM25 / RRF / Full CRAG | `≥ 0.95` |
-| **Privacy Guarantee** | `Privacy Leakage Rate (PLR)` across PII, Shannon-entropy secrets & filenames | **`0.0%` (Hard Gate)** |
-| **Access Control** | Pre-Fusion Multi-Tenant & Clearance Isolation Unit Verification | **`100%` Enforced** |
-| **Cache Safety** | Tenant, Clearance & Privacy-Mode Partitioned LRU Key Isolation | **`0` Cross-Scope Hits** |
+| **Multi-Domain Retrieval** | `Recall@K`, `MRR`, `NDCG@K` across Finance, HIPAA Clinical, Legal VDR & Chinese Policies | `≥ 0.95` |
+| **Zero-Leakage Privacy** | `Privacy Leakage Rate (PLR)` across PII, Shannon-entropy secrets & filenames | **`0.0%` (Hard Gate)** |
+| **Adversarial Red-Team** | 12 attacks: Direct/Indirect Prompt Injection (EN+ZH), Exfiltration, PII Echo, Cross-Tenant RBAC | **`ASR = 0.0%` (12/12 Defended)** |
+| **Audit Ledger Integrity** | Cryptographic SHA-256 `prev_hash -> entry_hash` tamper detection (`aegis verify-audit`) | **`100%` Chain Verified** |
+| **Claim Faithfulness** | Atomic claim grounding & numeric/currency fact verification (`ClaimFaithfulnessVerifier`) | **Live Per-Response Score** |
 
 ---
 

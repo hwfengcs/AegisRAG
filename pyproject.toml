@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aegis-rag"
-version = "1.0.0"
+version = "1.1.0"
 description = "Privacy-First Enterprise Agentic RAG Engine with 3-Layer Zero-Leakage Guardrails, Hybrid RRF Retrieval, Air-Gapped Local LLMs, and Native MCP Support"
 readme = "README.md"
 license = { text = "Apache-2.0" }
